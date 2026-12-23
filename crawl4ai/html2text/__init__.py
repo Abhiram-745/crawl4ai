@@ -11,6 +11,19 @@ from typing import Dict, List, Optional, Tuple, Union
 from . import config
 from ._typing import OutCallback
 from .elements import AnchorElement, ListElement
+
+
+def safe_urljoin(base: str, url: str) -> str:
+    """Join ``url`` onto ``base``, keeping ``url`` as written if it is malformed.
+
+    ``urllib.parse.urljoin`` raises ``ValueError`` for malformed URLs such as an
+    unclosed IPv6 bracket (``//[www.example.edu/...``). One such link should not
+    make the whole Markdown conversion fail.
+    """
+    try:
+        return urlparse.urljoin(base, url)
+    except ValueError:
+        return url
 from .utils import (
     dumb_css_parser,
     element_style,
@@ -324,7 +337,7 @@ class HTML2Text(html.parser.HTMLParser):
         if tag == "base" and start:
             href = attrs.get("href")
             if href:
-                self.baseurl = urlparse.urljoin(self.baseurl, href)
+                self.baseurl = safe_urljoin(self.baseurl, href)
 
         # first thing inside the anchor tag is another tag
         # that produces some output
@@ -514,7 +527,7 @@ class HTML2Text(html.parser.HTMLParser):
             self.quote = not self.quote
 
         def link_url(self: HTML2Text, link: str, title: str = "") -> None:
-            url = urlparse.urljoin(self.baseurl, link)
+            url = safe_urljoin(self.baseurl, link)
             title = ' "{}"'.format(title) if title.strip() else ""
             self.o("]({url}{title})".format(url=escape_md(url), title=title))
 
@@ -614,7 +627,7 @@ class HTML2Text(html.parser.HTMLParser):
                     if self.inline_links:
                         href = attrs.get("href") or ""
                         self.o(
-                            "(" + escape_md(urlparse.urljoin(self.baseurl, href)) + ")"
+                            "(" + escape_md(safe_urljoin(self.baseurl, href)) + ")"
                         )
                     else:
                         i = self.previousIndex(attrs)
@@ -897,7 +910,7 @@ class HTML2Text(html.parser.HTMLParser):
                             "   ["
                             + str(link.count)
                             + "]: "
-                            + urlparse.urljoin(self.baseurl, link.attrs["href"])
+                            + safe_urljoin(self.baseurl, link.attrs["href"])
                         )
                         if "title" in link.attrs and link.attrs["title"] is not None:
                             # Keep decoded titles inside a single reference definition.
